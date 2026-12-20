@@ -3374,6 +3374,46 @@ def test_check_statistic_named_like_option_survives_serialization(
 )
 @pytest.mark.parametrize(
     "serialize, deserialize",
+    [(io.to_yaml, io.from_yaml), (io.to_json, io.from_json)],
+)
+@pytest.mark.parametrize("minimal", [True, False])
+@pytest.mark.parametrize("column_title", [None, "Amount"])
+@mock.patch("pandera.Check.REGISTERED_CUSTOM_CHECKS", new_callable=dict)
+def test_check_name_matching_column_option_survives_serialization(
+    _, serialize, deserialize, minimal, column_title
+):
+    """A check name cannot replace or be mistaken for column metadata."""
+
+    @pa_ext.register_check_method(statistics=["expected"])
+    def title(pandas_obj, *, expected):
+        return pandas_obj == expected
+
+    schema = DataFrameSchema(
+        {
+            "amount": pandera.Column(
+                int,
+                checks=[pandera.Check.ge(0), pandera.Check.title(expected=3)],
+                title=column_title,
+            )
+        }
+    )
+
+    loaded = deserialize(serialize(schema, minimal=minimal))
+
+    assert loaded == schema
+    assert loaded.columns["amount"].title == column_title
+    assert [check.name for check in loaded.columns["amount"].checks] == [
+        "greater_than_or_equal_to",
+        "title",
+    ]
+
+
+@pytest.mark.skipif(
+    SKIP_YAML_TESTS,
+    reason="pyyaml >= 5.1.0 required",
+)
+@pytest.mark.parametrize(
+    "serialize, deserialize",
     [
         [io.to_yaml, io.from_yaml],
         [io.to_json, io.from_json],
